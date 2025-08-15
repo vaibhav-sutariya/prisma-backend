@@ -1,0 +1,175 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  // output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TokenType {
+  reset_password
+  business_details
+  refresh_token
+  reset_otp
+}
+
+enum WorkType {
+  Regular
+  AMC
+  NewSell
+}
+
+enum WorkStatus {
+  Pending
+  Completed
+  Cancelled
+}
+
+model Vendor {
+  id               String           @id @default(uuid())
+  firstName        String
+  lastName         String
+  email            String?          @unique
+  phoneNumber      String           @unique
+  password         String
+  businessName     String?
+  businessAddress  String?
+  state            String?
+  city             String?
+  postalCode       String?
+  gstNumber        String?
+  notes            String?
+  image            String?
+  createdById      String?          @map("createdBy")
+  updatedById      String?          @map("updatedBy")
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  createdVendors   Vendor[]         @relation("CreatedVendors")
+  updatedVendors   Vendor[]         @relation("UpdatedVendors")
+  createdBy        Vendor?          @relation("CreatedVendors", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy        Vendor?          @relation("UpdatedVendors", fields: [updatedById], references: [id], onDelete: SetNull)
+  customers        Customer[]       @relation("VendorCustomers")
+  vendorServices   VendorServices[] @relation("VendorServices")
+  createdServices  Service[]        @relation("CreatedServices")
+  tokens           Token[]          @relation("VendorTokens")
+  works            Work[]           @relation("VendorWorks")
+  createdWorks     Work[]           @relation("WorkCreatedBy")
+  updatedWorks     Work[]           @relation("WorkUpdatedBy")
+  createdSchedules AMCSchedule[]    @relation("AMCScheduleCreatedBy")
+  updatedSchedules AMCSchedule[]    @relation("AMCScheduleUpdatedBy")
+
+  VendorServices VendorServices[] @relation("VendorServicesCreatedBy")
+
+  Customer Customer[] @relation("CustomerCreatedBy")
+}
+
+model Token {
+  id        String    @id @default(uuid())
+  vendorId  String
+  type      TokenType
+  token     String
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  revoked   Boolean   @default(false)
+  vendor    Vendor    @relation("VendorTokens", fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId, type])
+  @@index([token])
+}
+
+model Service {
+  id             String           @id @default(uuid())
+  icon           String?
+  name           String
+  price          Float?
+  nextService    String?
+  createdById    String?          @map("createdBy")
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  createdBy      Vendor?          @relation("CreatedServices", fields: [createdById], references: [id], onDelete: SetNull)
+  vendorServices VendorServices[] @relation("VendorServiceToService")
+}
+
+model VendorServices {
+  id              String   @id @default(uuid())
+  vendorId        String
+  serviceId       String?
+  icon            String?
+  name            String
+  price           Float?
+  nextService     String?
+  isCustom        Boolean  @default(false)
+  createdBy       String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  vendor          Vendor   @relation("VendorServices", fields: [vendorId], references: [id], onDelete: Cascade)
+  service         Service? @relation("VendorServiceToService", fields: [serviceId], references: [id], onDelete: SetNull)
+  createdByVendor Vendor   @relation("VendorServicesCreatedBy", fields: [createdBy], references: [id], onDelete: Cascade)
+  works           Work[]   @relation("WorkServices")
+}
+
+model Customer {
+  id              String   @id @default(uuid())
+  vendorId        String
+  name            String
+  phone           String
+  address         String?
+  state           String?
+  city            String?
+  pincode         String?
+  createdBy       String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  vendor          Vendor   @relation("VendorCustomers", fields: [vendorId], references: [id], onDelete: Cascade)
+  createdByVendor Vendor   @relation("CustomerCreatedBy", fields: [createdBy], references: [id], onDelete: Cascade)
+  works           Work[]   @relation("CustomerWorks")
+}
+
+model Work {
+  id              String          @id @default(uuid())
+  vendorId        String
+  customerId      String
+  serviceId       String?
+  workType        WorkType
+  serviceDate     DateTime?
+  price           Float
+  nextServiceDate DateTime?
+  amcId           String?
+  modelName       String?
+  notes           String?
+  status          WorkStatus      @default(Pending)
+  createdBy       String
+  updatedBy       String
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  vendor          Vendor          @relation("VendorWorks", fields: [vendorId], references: [id], onDelete: Cascade)
+  customer        Customer        @relation("CustomerWorks", fields: [customerId], references: [id], onDelete: Cascade)
+  service         VendorServices? @relation("WorkServices", fields: [serviceId], references: [id], onDelete: SetNull)
+  createdByVendor Vendor          @relation("WorkCreatedBy", fields: [createdBy], references: [id], onDelete: Cascade)
+  updatedByVendor Vendor          @relation("WorkUpdatedBy", fields: [updatedBy], references: [id], onDelete: Cascade)
+  amcSchedules    AMCSchedule[]   @relation("WorkAMCSchedules")
+}
+
+model AMCSchedule {
+  id              String     @id @default(uuid())
+  workId          String
+  sequence        Int
+  serviceDate     DateTime
+  status          WorkStatus @default(Pending)
+  createdBy       String
+  updatedBy       String
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  work            Work       @relation("WorkAMCSchedules", fields: [workId], references: [id], onDelete: Cascade)
+  createdByVendor Vendor     @relation("AMCScheduleCreatedBy", fields: [createdBy], references: [id], onDelete: Cascade)
+  updatedByVendor Vendor     @relation("AMCScheduleUpdatedBy", fields: [updatedBy], references: [id], onDelete: Cascade)
+}
